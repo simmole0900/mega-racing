@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MEGA RACING</title>
+<style>
+body {
+  margin: 0;
+  background: #101820;
+  color: white;
+  text-align: center;
+  font-family: Arial;
+}
+canvas {
+  width: 95%;
+  max-width: 400px;
+  background: #333;
+  border: 3px solid white;
+}
+button {
+  padding: 15px 25px;
+  margin: 10px;
+  font-size: 22px;
+}
+</style>
+</head>
+<body>
+
+<h1>🏎️ MEGA RACING</h1>
+<p id="score">Очки: 0</p>
+<canvas id="game" width="400" height="600"></canvas>
+
+<div>
+<button id="left">⬅️</button>
+<button id="right">➡️</button>
+</div>
+<div>
+  <button id="easy">🟢 Лёгкий</button>
+  <button id="medium">🟡 Средний</button>
+  <button id="hard">🔴 Сложный</button>
+</div>
+<button id="start">🏁 НАЧАТЬ ГОНКУ</button>
+
+<script>const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+let playerX = 200;
+let cars = [];
+let score = 0;
+let running = false;
+let difficulty = "easy";
+let distance = 0;
+let finishDistance = 1000;
+let reward = 30;
+let raceFinished = false;
+
+function chooseDifficulty(level) {
+  difficulty = level;
+
+  if (level === "easy") {
+    finishDistance = 850;
+    reward = 30;
+  }
+
+  if (level === "medium") {
+    finishDistance = 3200;
+    reward = 100;
+  }
+
+  if (level === "hard") {
+    finishDistance = 6200;
+    reward = 300;
+  }
+}
+
+document.getElementById("easy").onclick = () => chooseDifficulty("easy");
+document.getElementById("medium").onclick = () => chooseDifficulty("medium");
+document.getElementById("hard").onclick = () => chooseDifficulty("hard");
+function drawCar(x, y, color, formula = false) {
+  ctx.fillStyle = "#080808";
+  ctx.fillRect(x - 20, y - 20, 8, 18);
+  ctx.fillRect(x + 12, y - 20, 8, 18);
+  ctx.fillRect(x - 20, y + 5, 8, 18);
+  ctx.fillRect(x + 12, y + 5, 8, 18);
+
+  ctx.fillStyle = color;
+  ctx.fillRect(x - 13, y - 27, 26, 55);
+
+  ctx.fillStyle = "#172b40";
+  ctx.fillRect(x - 9, y - 10, 18, 15);
+
+  if (formula) {
+    ctx.fillStyle = "#222";
+    ctx.fillRect(x - 25, y - 31, 50, 6);
+    ctx.fillRect(x - 25, y + 27, 50, 6);
+  }
+}
+
+function draw() {
+  ctx.fillStyle = "#247b37";
+  ctx.fillRect(0, 0, 400, 600);
+
+  ctx.fillStyle = "#353535";
+  ctx.fillRect(40, 0, 320, 600);
+
+  ctx.fillStyle = "white";
+  for (let y = 0; y < 600; y += 100) {
+    ctx.fillRect(150, y, 5, 50);
+    ctx.fillRect(245, y, 5, 50);
+  }
+
+  cars.forEach(car => drawCar(car.x, car.y, car.color));
+  drawCar(playerX, 490, "#ed2020", true);
+
+  document.getElementById("score").textContent = "🏆 Очки: " + score;
+}
+
+function update() {
+  if (!running) return;
+
+let speed = 2;
+let spawn = 0.003;
+
+if (difficulty === "medium") {
+  speed = 2.5;
+  spawn = 0.004;
+}
+
+if (difficulty === "hard") {
+  speed = 3;
+  spawn = 0.005;
+}
+
+cars.forEach(car => car.y += speed);
+cars = cars.filter(car => car.y < 650);
+
+  if (Math.random() < spawn) {
+   const lanes = [105, 200, 295];
+const freeLanes = lanes.filter(lane =>
+  !cars.some(car => car.x === lane && car.y < 250)
+);
+
+const nearbyCars = cars.filter(car => car.y > -150 && car.y < 600);
+
+if (difficulty === "hard" && nearbyCars.length >= 2) {
+  // Не создаём третью машину, пока на трассе уже две.
+  freeLanes.length = 0;
+}
+
+if (freeLanes.length > 0) {
+  const lane = freeLanes[Math.floor(Math.random() * freeLanes.length)];
+
+  cars.push({
+    x: lane,
+    y: -50,
+    color: ["blue", "yellow", "lime", "white", "purple"][
+      Math.floor(Math.random() * 5)
+    ]
+  });
+}
+}
+
+  for (const car of cars) {
+    if (Math.abs(car.x - playerX) < 30 &&
+        Math.abs(car.y - 490) < 45) {
+      running = false;
+
+let lossReward = 0;
+
+if (distance >= finishDistance * 0.2) {
+  lossReward = 15;
+}
+
+alert("💥 Авария!\nПройдено: " + Math.floor(distance) +
+      " м\nНаграда: +" + lossReward + " очков");
+
+document.getElementById("start").textContent = "ИГРАТЬ СНОВА";
+return;
+    }
+  }
+
+  distance += speed * 0.12;
+score = Math.floor(distance);
+
+if (distance >= finishDistance && !raceFinished) {
+  running = false;
+  raceFinished = true;
+
+  alert(
+    "🏁 ПОБЕДА!\n" +
+    "Дистанция: " + finishDistance + " м\n" +
+    "Награда: +" + reward + " очков"
+  );
+
+  document.getElementById("start").textContent = "ИГРАТЬ СНОВА";
+  return;
+}
+  draw();
+  requestAnimationFrame(update);
+}
+
+function moveLeft() {
+  if (running) playerX = Math.max(105, playerX - 95);
+  draw();
+}
+
+function moveRight() {
+  if (running) playerX = Math.min(295, playerX + 95);
+  draw();
+}
+
+document.getElementById("left").onclick = moveLeft;
+document.getElementById("right").onclick = moveRight;
+
+document.getElementById("start").onclick = () => {
+  cars = [];
+  score = 0;
+  distance = 0;
+  raceFinished = false;
+  playerX = 200;
+  running = true;
+
+  document.getElementById("start").textContent = "🏁 ГОНКА ИДЁТ";
+
+  draw();
+  update();
+};
+
+draw();
+</script>
+</body>
+</html>

@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -35,14 +36,40 @@ button {
 <button id="left">⬅️</button>
 <button id="right">➡️</button>
 </div>
+
 <div>
-  <button id="easy">🟢 Лёгкий</button>
-  <button id="medium">🟡 Средний</button>
-  <button id="hard">🔴 Сложный</button>
+<button id="easy">🟢 Лёгкий</button>
+<button id="medium">🟡 Средний</button>
+<button id="hard">🔴 Сложный</button>
 </div>
+
 <button id="start">🏁 НАЧАТЬ ГОНКУ</button>
 
-<script>const canvas = document.getElementById("game");
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+
+<script>
+const tg = window.Telegram.WebApp;
+tg.ready();
+
+const API_URL = "https://mega-fun-zone-bot.onrender.com";
+
+async function sendRaceResult(result) {
+  const response = await fetch(`${API_URL}/race-result`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      initData: tg.initData,
+      sessionId: window.raceSessionId,
+      result
+    })
+  });
+
+  return await response.json();
+}
+
+const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 
 let playerX = 200;
@@ -77,6 +104,7 @@ function chooseDifficulty(level) {
 document.getElementById("easy").onclick = () => chooseDifficulty("easy");
 document.getElementById("medium").onclick = () => chooseDifficulty("medium");
 document.getElementById("hard").onclick = () => chooseDifficulty("hard");
+
 function drawCar(x, y, color, formula = false) {
   ctx.fillStyle = "#080808";
   ctx.fillRect(x - 20, y - 20, 8, 18);
@@ -105,6 +133,7 @@ function draw() {
   ctx.fillRect(40, 0, 320, 600);
 
   ctx.fillStyle = "white";
+
   for (let y = 0; y < 600; y += 100) {
     ctx.fillRect(150, y, 5, 50);
     ctx.fillRect(245, y, 5, 50);
@@ -119,83 +148,109 @@ function draw() {
 function update() {
   if (!running) return;
 
-let speed = 2;
-let spawn = 0.003;
+  let speed = 2;
+  let spawn = 0.003;
 
-if (difficulty === "medium") {
-  speed = 2.5;
-  spawn = 0.004;
-}
+  if (difficulty === "medium") {
+    speed = 2.5;
+    spawn = 0.004;
+  }
 
-if (difficulty === "hard") {
-  speed = 3;
-  spawn = 0.005;
-}
+  if (difficulty === "hard") {
+    speed = 3;
+    spawn = 0.005;
+  }
 
-cars.forEach(car => car.y += speed);
-cars = cars.filter(car => car.y < 650);
+  cars.forEach(car => car.y += speed);
+  cars = cars.filter(car => car.y < 650);
 
   if (Math.random() < spawn) {
-   const lanes = [105, 200, 295];
-const freeLanes = lanes.filter(lane =>
-  !cars.some(car => car.x === lane && car.y < 250)
-);
+    const lanes = [105, 200, 295];
 
-const nearbyCars = cars.filter(car => car.y > -150 && car.y < 600);
+    const freeLanes = lanes.filter(lane =>
+      !cars.some(car => car.x === lane && car.y < 250)
+    );
 
-if (difficulty === "hard" && nearbyCars.length >= 2) {
-  // Не создаём третью машину, пока на трассе уже две.
-  freeLanes.length = 0;
-}
+    const nearbyCars = cars.filter(car =>
+      car.y > -150 && car.y < 600
+    );
 
-if (freeLanes.length > 0) {
-  const lane = freeLanes[Math.floor(Math.random() * freeLanes.length)];
+    if (difficulty === "hard" && nearbyCars.length >= 2) {
+      freeLanes.length = 0;
+    }
 
-  cars.push({
-    x: lane,
-    y: -50,
-    color: ["blue", "yellow", "lime", "white", "purple"][
-      Math.floor(Math.random() * 5)
-    ]
-  });
-}
-}
+    if (freeLanes.length > 0) {
+      const lane = freeLanes[
+        Math.floor(Math.random() * freeLanes.length)
+      ];
+
+      cars.push({
+        x: lane,
+        y: -50,
+        color: ["blue", "yellow", "lime", "white", "purple"][
+          Math.floor(Math.random() * 5)
+        ]
+      });
+    }
+  }
 
   for (const car of cars) {
-    if (Math.abs(car.x - playerX) < 30 &&
-        Math.abs(car.y - 490) < 45) {
+    if (
+      Math.abs(car.x - playerX) < 30 &&
+      Math.abs(car.y - 490) < 45
+    ) {
       running = false;
 
-let lossReward = 0;
+      sendRaceResult("crash")
+        .then(data => {
+          if (data.success) {
+            alert(
+              "💥 АВАРИЯ!\n" +
+              "Награда: +" + data.reward + " очков\n" +
+              "Всего очков: " + data.totalScore
+            );
+          } else {
+            alert("💥 Авария! " + (data.error || "Награда не начислена"));
+          }
+        })
+        .catch(() => {
+          alert("💥 Авария! Не удалось связаться с сервером.");
+        });
 
-if (distance >= finishDistance * 0.2) {
-  lossReward = 15;
-}
-
-alert("💥 Авария!\nПройдено: " + Math.floor(distance) +
-      " м\nНаграда: +" + lossReward + " очков");
-
-document.getElementById("start").textContent = "ИГРАТЬ СНОВА";
-return;
+      document.getElementById("start").textContent = "ИГРАТЬ СНОВА";
+      return;
     }
   }
 
   distance += speed * 0.12;
-score = Math.floor(distance);
+  score = Math.floor(distance);
 
-if (distance >= finishDistance && !raceFinished) {
-  running = false;
-  raceFinished = true;
+  if (distance >= finishDistance && !raceFinished) {
+    running = false;
+    raceFinished = true;
 
-  alert(
-    "🏁 ПОБЕДА!\n" +
-    "Дистанция: " + finishDistance + " м\n" +
-    "Награда: +" + reward + " очков"
-  );
+    sendRaceResult("win")
+      .then(data => {
+        if (!data.success) {
+          alert("Ошибка начисления награды: " + (data.error || "Попробуй позже"));
+          return;
+        }
 
-  document.getElementById("start").textContent = "ИГРАТЬ СНОВА";
-  return;
-}
+        alert(
+          "🏁 ПОБЕДА!\n" +
+          "Дистанция: " + finishDistance + " м\n" +
+          "Награда: +" + data.reward + " очков\n" +
+          "Всего очков: " + data.totalScore
+        );
+      })
+      .catch(() => {
+        alert("Не удалось связаться с сервером.");
+      });
+
+    document.getElementById("start").textContent = "ИГРАТЬ СНОВА";
+    return;
+  }
+
   draw();
   requestAnimationFrame(update);
 }
@@ -213,21 +268,52 @@ function moveRight() {
 document.getElementById("left").onclick = moveLeft;
 document.getElementById("right").onclick = moveRight;
 
-document.getElementById("start").onclick = () => {
-  cars = [];
-  score = 0;
-  distance = 0;
-  raceFinished = false;
-  playerX = 200;
-  running = true;
+document.getElementById("start").onclick = async () => {
+  if (!tg || !tg.initData) {
+    alert("Открой игру через Telegram.");
+    return;
+  }
 
-  document.getElementById("start").textContent = "🏁 ГОНКА ИДЁТ";
+  try {
+    const response = await fetch(`${API_URL}/race-start`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        initData: tg.initData,
+        difficulty
+      })
+    });
 
-  draw();
-  update();
+    const data = await response.json();
+
+    if (!data.success) {
+      alert("Не удалось начать гонку: " + (data.error || "Ошибка сервера"));
+      return;
+    }
+
+    window.raceSessionId = data.sessionId;
+
+    cars = [];
+    score = 0;
+    distance = 0;
+    raceFinished = false;
+    playerX = 200;
+    running = true;
+
+    document.getElementById("start").textContent = "🏁 ГОНКА ИДЁТ";
+
+    draw();
+    update();
+
+  } catch (error) {
+    alert("Не удалось связаться с сервером.");
+  }
 };
 
 draw();
 </script>
+
 </body>
 </html>
